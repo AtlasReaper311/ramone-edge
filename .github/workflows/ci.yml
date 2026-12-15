@@ -31,6 +31,9 @@ jobs:
       - name: Install declared dependencies
         run: npm ci
 
+      - name: Check the production publish gate
+        run: node --test tests/publish-gate.check.js
+
       - name: Run offline validation
         run: |
           npm run check
