@@ -731,8 +731,10 @@ export function renderFrontend(_env) {
 
   function getRamoneSessionId() {
     var KEY = "ramone:session_id";
+    // This tab only. Closing the page drops the id, so the next visit starts clean.
+    try { window.localStorage && window.localStorage.removeItem(KEY); } catch (_) { /* drop any older long-term id */ }
     var stored = null;
-    try { stored = window.localStorage && window.localStorage.getItem(KEY); } catch (_) { /* storage disabled */ }
+    try { stored = window.sessionStorage && window.sessionStorage.getItem(KEY); } catch (_) { /* storage disabled */ }
     if (stored) {
       fallbackSessionId = stored;
       return stored;
@@ -740,12 +742,13 @@ export function renderFrontend(_env) {
     if (fallbackSessionId) return fallbackSessionId;
     var fresh = makeRamoneSessionId();
     fallbackSessionId = fresh;
-    try { window.localStorage && window.localStorage.setItem(KEY, fresh); } catch (_) { /* best-effort only */ }
+    try { window.sessionStorage && window.sessionStorage.setItem(KEY, fresh); } catch (_) { /* best-effort only */ }
     return fresh;
   }
 
   function resetRamoneSession() {
     fallbackSessionId = null;
+    try { window.sessionStorage && window.sessionStorage.removeItem("ramone:session_id"); } catch (_) { /* no-op */ }
     try { window.localStorage && window.localStorage.removeItem("ramone:session_id"); } catch (_) { /* no-op */ }
     location.reload();
   }
@@ -924,7 +927,10 @@ export function renderFrontend(_env) {
               });
               renderSources(entry, evt.sources);
             } else if (evt.type === "error" && typeof evt.reason === "string") {
-              renderError(entry, ans, cursor, evt.reason);
+              var message = evt.reason.indexOf("retrieval_failed") === 0
+                ? "The public corpus is not answering right now. Try again in a moment."
+                : evt.reason;
+              renderError(entry, ans, cursor, message);
               finishWorking("response ended with an error");
               return;
             }
@@ -976,7 +982,17 @@ export function renderFrontend(_env) {
       var index = document.createElement("strong");
       index.textContent = "[" + (i + 1) + "]";
       var identity = document.createElement("span");
-      identity.textContent = s.id || "source";
+      var label = (typeof s.title === "string" && s.title.trim()) || s.id || "source";
+      var href = (typeof s.url === "string" && s.url.indexOf("https://") === 0) ? s.url : "";
+      if (href) {
+        var link = document.createElement("a");
+        link.href = href;
+        link.rel = "noopener noreferrer";
+        link.textContent = label;
+        identity.appendChild(link);
+      } else {
+        identity.textContent = label;
+      }
       var affordance = document.createElement("span");
       affordance.className = "source-card-affordance";
       affordance.textContent = "inspect";

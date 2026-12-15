@@ -176,7 +176,13 @@ describe("Ramone estate shell", () => {
     expect(rendered).toContain(".char-count { color: var(--atlas-text-faint)");
     expect(rendered).toContain(".atlas-search-trigger kbd { color: var(--atlas-text-faint)");
     expect(rendered).toContain('var KEY = "ramone:session_id"');
+    expect(rendered).toContain('window.sessionStorage.getItem(KEY)');
+    expect(rendered).toContain('window.sessionStorage.setItem(KEY, fresh)');
+    expect(rendered).toContain('window.localStorage.removeItem(KEY)');
     expect(rendered).toContain('window.localStorage.removeItem("ramone:session_id")');
+    expect(rendered).toContain('s.url.indexOf("https://") === 0');
+    expect(rendered).toContain('s.title.trim()');
+    expect(rendered).toContain("The public corpus is not answering right now.");
   });
 
   it("makes Ramone visibly work on a request without replacing the interface", () => {
