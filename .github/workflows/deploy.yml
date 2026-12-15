@@ -6,7 +6,10 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
+  checks: read
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.repository }}-deploy-${{ github.ref }}
@@ -18,8 +21,37 @@ jobs:
     timeout-minutes: 60
     name: Deploy Worker
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+      - name: Check out publish gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          repository: AtlasReaper311/atlas-infra
+          ref: c129326d68fcec0481eb475c4b101d6a3ffe7eb7 # atlas-infra production publish gate
+          path: .atlas-publish-gate
+          persist-credentials: false
+
+      - name: Decide whether production can publish
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .atlas-publish-gate/scripts/require_publish_checks.py
+
+      - name: Block a publish whose checks failed
+        if: ${{ steps.gate.outputs.decision == 'refuse' }}
+        env:
+          DETAIL: ${{ steps.gate.outputs.detail }}
+        run: |
+          set -euo pipefail
+          echo "::error::${DETAIL}"
+          exit 1
+
+      - name: Check out Worker
+        if: ${{ steps.gate.outputs.decision == 'publish' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          ref: ${{ steps.gate.outputs.deploy_sha }}
+
       - id: deploy_step
+        if: ${{ steps.gate.outputs.decision == 'publish' }}
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -30,6 +62,8 @@ jobs:
         continue-on-error: true
         env:
           NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+          GATE_DECISION: ${{ steps.gate.outputs.decision }}
+          GATE_DETAIL: ${{ steps.gate.outputs.detail }}
           DEPLOY_OUTCOME: ${{ steps.deploy_step.outcome }}
         run: |
           set -euo pipefail
@@ -42,7 +76,15 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-          if [ "$DEPLOY_OUTCOME" = "success" ]; then
+          if [ "$GATE_DECISION" = "refuse" ] || [ -z "$GATE_DECISION" ]; then
+            LEVEL="failure"
+            TITLE="Blocked: ramone-edge"
+            MSG="${GATE_DETAIL:-Production publish blocked. The check gate failed before it could name a check.} [${SHORT_SHA}]"
+          elif [ "$GATE_DECISION" = "skip" ]; then
+            LEVEL="info"
+            TITLE="Skipped: ramone-edge"
+            MSG="${GATE_DETAIL:-A newer commit is on main.} [${SHORT_SHA}]"
+          elif [ "$DEPLOY_OUTCOME" = "success" ]; then
             LEVEL="success"
             TITLE="Deployed: ramone-edge"
             MSG="Deployed to production [${SHORT_SHA}]"
