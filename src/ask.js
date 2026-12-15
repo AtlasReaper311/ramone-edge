@@ -60,6 +60,7 @@ export async function handleAsk(request, env, ctx) {
   }
 
   const sessionId = isValidSessionId(body.session_id) ? body.session_id : null;
+  const history = publicThread(body.history);
 
   // --- 2. Rate limits -------------------------------------------------
   const rl = await checkRateLimits(ip, env);
@@ -124,7 +125,11 @@ export async function handleAsk(request, env, ctx) {
         "x-atlas-secret": env.UPSTREAM_SECRET || "",
         "x-request-id": crypto.randomUUID(),
       },
-      body: JSON.stringify({ question, session_id: sessionId }),
+      body: JSON.stringify({
+        question,
+        session_id: sessionId,
+        ...(history.length ? { history } : {}),
+      }),
     });
   } catch (err) {
     console.error("upstream fetch error:", err);
@@ -227,6 +232,26 @@ function reject(
       ...corsHeaders(request, env),
     },
   });
+}
+
+const THREAD_TURNS = 6;
+const THREAD_CHARS = 800;
+
+/**
+ * The short thread a public page may send with the next question.
+ * Only user and assistant text is kept, and only the recent turns.
+ */
+export function publicThread(raw) {
+  if (!Array.isArray(raw)) return [];
+  const turns = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "user" || item.role === "assistant" ? item.role : "";
+    const content = typeof item.content === "string" ? item.content.trim() : "";
+    if (!role || !content) continue;
+    turns.push({ role, content: content.slice(0, THREAD_CHARS) });
+  }
+  return turns.slice(-THREAD_TURNS);
 }
 
 /**
