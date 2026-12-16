@@ -67,10 +67,21 @@ function usesPublishGate(text) {
 test("a valid production publish is allowed", () => {
   assert.equal(starts(source, "workflow_dispatch", "main"), true);
   assert.equal(usesPublishGate(source), true);
+  assert.match(
+    source,
+    /ref: d1b1b308301c1413788a201bbcc128e117495f8d # atlas-infra production publish gate; waits for in-progress CI/,
+  );
+  assert.doesNotMatch(source, /c129326d68fcec0481eb475c4b101d6a3ffe7eb7/);
+  assert.match(source, /ATLAS_PUBLISH_WAIT_SECONDS: "1800"/);
+  assert.match(source, /timeout-minutes: 35/);
+  const trigger = source.slice(0, source.indexOf("\njobs:\n"));
+  assert.match(trigger, /^ {2}workflow_dispatch:/m);
+  assert.doesNotMatch(trigger, /^ {2}push:/m);
 });
 
 test("a push to main is refused", () => {
   assert.equal(starts(source, "push", "main"), false);
+  assert.equal(decisionDeploys(source, "skip"), false);
 });
 
 test("any other main event is refused", () => {
@@ -125,6 +136,8 @@ test("a passed publish decision is allowed to deploy", () => {
 
 test("a refused publish decision does not deploy", () => {
   assert.match(source, /exit 1/);
+  assert.match(source, /steps\.decide\.outputs\.decision != 'publish'/);
+  assert.match(source, /Production was not published\./);
   assert.equal(decisionDeploys(source, "refuse"), false);
   assert.equal(decisionDeploys(source, "skip"), false);
 });

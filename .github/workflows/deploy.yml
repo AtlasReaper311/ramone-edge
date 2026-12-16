@@ -1,7 +1,10 @@
 name: deploy
 
 # A push or merge to main runs CI and does not start this workflow.
-# Production publish is workflow_dispatch.
+# Production publish is this explicit step. When that commit's required
+# CI is still running, the check gate waits up to 30 minutes, then reads
+# the completed checks. It does not re-run CI. A failed, skipped, missing,
+# unreadable GitHub result, or a wait that expires, still does not publish.
 
 on:
   workflow_dispatch:
@@ -20,40 +23,43 @@ jobs:
   deploy:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 35
     name: Deploy Worker
     steps:
       - name: Check out publish gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
         with:
           repository: AtlasReaper311/atlas-infra
-          ref: c129326d68fcec0481eb475c4b101d6a3ffe7eb7 # atlas-infra production publish gate
+          ref: d1b1b308301c1413788a201bbcc128e117495f8d # atlas-infra production publish gate; waits for in-progress CI
           path: .atlas-publish-gate
           persist-credentials: false
 
       - name: Decide whether production can publish
-        id: gate
+        id: decide
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ATLAS_PUBLISH_WAIT_SECONDS: "1800"
+          ATLAS_PUBLISH_POLL_SECONDS: "15"
         run: python3 .atlas-publish-gate/scripts/require_publish_checks.py
 
-      - name: Block a publish whose checks failed
-        if: ${{ steps.gate.outputs.decision == 'refuse' }}
+      - name: Block a publish whose checks have not passed
+        if: ${{ steps.decide.outputs.decision != 'publish' }}
         env:
-          DETAIL: ${{ steps.gate.outputs.detail }}
+          DETAIL: ${{ steps.decide.outputs.detail }}
         run: |
           set -euo pipefail
           echo "::error::${DETAIL}"
+          echo "Production was not published."
           exit 1
 
       - name: Check out Worker
-        if: ${{ steps.gate.outputs.decision == 'publish' }}
+        if: ${{ steps.decide.outputs.decision == 'publish' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
         with:
-          ref: ${{ steps.gate.outputs.deploy_sha }}
+          ref: ${{ steps.decide.outputs.deploy_sha }}
 
       - id: deploy_step
-        if: ${{ steps.gate.outputs.decision == 'publish' }}
+        if: ${{ steps.decide.outputs.decision == 'publish' }}
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -64,8 +70,8 @@ jobs:
         continue-on-error: true
         env:
           NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
-          GATE_DECISION: ${{ steps.gate.outputs.decision }}
-          GATE_DETAIL: ${{ steps.gate.outputs.detail }}
+          GATE_DECISION: ${{ steps.decide.outputs.decision }}
+          GATE_DETAIL: ${{ steps.decide.outputs.detail }}
           DEPLOY_OUTCOME: ${{ steps.deploy_step.outcome }}
         run: |
           set -euo pipefail
