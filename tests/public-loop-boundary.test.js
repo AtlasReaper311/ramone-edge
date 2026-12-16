@@ -22,6 +22,14 @@ const PRIVATE_LOOP_MARKERS = [
   ":3000",
   ":11434",
   ":8095",
+  ":8642",
+  ":8643",
+  ":18197",
+  "watch-tunnel",
+  "watch-concierge",
+  "hermes-voice",
+  "honcho",
+  "ramone-memory",
 ];
 const TUNNEL_PATHS = new Set(["/ask/stream", "/health", "/feedback/failure"]);
 
@@ -290,6 +298,37 @@ describe("the public edge cannot call the private loop", () => {
     for (const marker of PRIVATE_LOOP_MARKERS) {
       expect(core).not.toContain(marker);
       expect(shell).not.toContain(marker);
+    }
+  });
+});
+
+describe("the public edge reaches only its tunnel and its notifier", () => {
+  const SERVER_FILES = ["ask.js", "failure-capture.js", "index.js", "notify.js", "status.js"];
+
+  it("calls fetch only on the tunnel host, the notifier binding, or the notifier URL variable", () => {
+    for (const name of SERVER_FILES) {
+      const text = readFileSync(join(SRC, name), "utf8");
+      const calls = [...text.matchAll(/\bfetch\(\s*([^,)]+)/g)].map((match) => match[1].trim());
+      for (const target of calls) {
+        const allowed =
+          target.startsWith("`https://${env.TUNNEL_HOST}/") ||
+          target === '"https://atlas-notify/notify"' ||
+          target === "env.NOTIFY_URL" ||
+          target === "request"; // the Worker's own fetch handler signature
+        expect(allowed, `${name} calls fetch(${target})`).toBe(true);
+      }
+    }
+  });
+
+  it("binds one service, the notifier, and points the tunnel variable at the public tunnel", () => {
+    const toml = readFileSync(join(import.meta.dirname, "../wrangler.toml"), "utf8");
+    const services = [...toml.matchAll(/\[\[services\]\][^[]*?service\s*=\s*"([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(services).toEqual(["atlas-notify"]);
+    expect(toml).toMatch(/TUNNEL_HOST\s*=\s*"ramone-tunnel\.atlas-systems\.uk"/);
+    for (const marker of PRIVATE_LOOP_MARKERS) {
+      expect(toml, `wrangler.toml contains ${marker}`).not.toContain(marker);
     }
   });
 });
