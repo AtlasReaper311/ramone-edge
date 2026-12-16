@@ -35,18 +35,41 @@ Preferred-Languages: en
 Canonical: https://ramone.atlas-systems.uk/.well-known/security.txt
 `;
 
+const PUBLIC_ROUTE_DESCRIPTIONS = {
+  "GET /": "Standalone Ramone interface",
+  "GET /.well-known/security.txt": "Security contact",
+  "GET /status": "Cached awake/asleep probe for live indicators",
+  "POST /ask": "Rate-limited Q&A proxy streaming SSE from the local stack",
+  "POST /feedback/failure": "User-clicked draft eval capture for a completed Ramone answer",
+  "GET /_meta": "This document",
+};
+
+/**
+ * Model each public route uses.
+ *
+ * POST /ask names qwen3.5-mtp, the generation model the public ask path
+ * already records. Routes that do not generate name null. This table is
+ * source evidence for the edge. It is not copied into the visitor page
+ * or into /_meta. The private planning loop is not a route here.
+ */
+export const PUBLIC_ROUTES = Object.freeze([
+  Object.freeze({ method: "GET", path: "/", model: null }),
+  Object.freeze({ method: "GET", path: "/.well-known/security.txt", model: null }),
+  Object.freeze({ method: "GET", path: "/status", model: null }),
+  Object.freeze({ method: "POST", path: "/ask", model: "qwen3.5-mtp" }),
+  Object.freeze({ method: "POST", path: "/feedback/failure", model: null }),
+  Object.freeze({ method: "GET", path: "/_meta", model: null }),
+]);
+
 const META = {
   name: "ramone-edge",
   description: "Public edge for the Ramone local-AI tunnel with rate limits and SSE responses",
   version: "1.0.0",
-  endpoints: [
-    { method: "GET", path: "/", description: "Standalone Ramone interface" },
-    { method: "GET", path: "/.well-known/security.txt", description: "Security contact" },
-    { method: "GET", path: "/status", description: "Cached awake/asleep probe for live indicators" },
-    { method: "POST", path: "/ask", description: "Rate-limited Q&A proxy streaming SSE from the local stack" },
-    { method: "POST", path: "/feedback/failure", description: "User-clicked draft eval capture for a completed Ramone answer" },
-    { method: "GET", path: "/_meta", description: "This document" },
-  ],
+  endpoints: PUBLIC_ROUTES.map(({ method, path }) => ({
+    method,
+    path,
+    description: PUBLIC_ROUTE_DESCRIPTIONS[`${method} ${path}`],
+  })),
   source: "https://github.com/AtlasReaper311/ramone-edge",
 };
 
