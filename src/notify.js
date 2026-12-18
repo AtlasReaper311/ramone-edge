@@ -119,3 +119,17 @@ export function buildFailureCaptureEvent({
     },
   };
 }
+
+/**
+ * One event per NEW unique question asked on the full interface. The digest
+ * counts these, so the title is part of a contract with atlas-daily-digest.
+ * The question text is never sent.
+ */
+export function buildQuestionEvent({ uniqueToday }) {
+  return {
+    level: "info",
+    title: "ramone: unique question",
+    message: `unique_today=${uniqueToday} surface=interface`,
+    fields: { unique_today: uniqueToday, surface: "interface" },
+  };
+}
