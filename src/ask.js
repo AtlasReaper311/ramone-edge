@@ -16,8 +16,9 @@
  */
 
 import { checkRateLimits, incrementCounters } from "./ratelimit.js";
-import { notify, buildAskEvent } from "./notify.js";
+import { notify, buildAskEvent, buildQuestionEvent } from "./notify.js";
 import { corsHeaders } from "./cors.js";
+import { isInterfaceRequest, recordInterfaceQuestion } from "./questions.js";
 
 export async function handleAsk(request, env, ctx) {
   const startedAt = Date.now();
@@ -78,6 +79,19 @@ export async function handleAsk(request, env, ctx) {
     );
     res.headers.set("retry-after", String(rl.retryAfterSeconds));
     return res;
+  }
+
+  // --- 2b. Count unique questions from the full interface only --------
+  if (isInterfaceRequest(request, env)) {
+    ctx.waitUntil(
+      recordInterfaceQuestion(env, question)
+        .then((result) =>
+          result.unique
+            ? notify(env, buildQuestionEvent({ uniqueToday: result.count }))
+            : undefined,
+        )
+        .catch((err) => console.error("question count failed:", err)),
+    );
   }
 
   // --- 3. Wake probe (reads KV cache written by /status) --------------
