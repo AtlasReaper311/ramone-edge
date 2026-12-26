@@ -26,7 +26,7 @@ import { renderNotFoundFrontend } from "./not-found.js";
 import { handleBrowserIcon } from "./browser-icons.js";
 import { handleInterfaceAsset } from "./interface-assets.js";
 import { corsHeaders, handlePreflight } from "./cors.js";
-import { handleMeta } from "./_meta.js";
+import { handleMeta } from "./kit/meta.js";
 import { secureResponse } from "./security.js";
 
 const SECURITY_TEXT = `Contact: mailto:atlas@atlas-systems.uk

@@ -39,4 +39,5 @@ jobs:
           npm run check
           npm run lint
           npm test
+          python3 scripts/verify_vendored.py --manifest kit/worker-meta-kit-2.0.0.release-manifest.json --dir src/kit --file meta.js
           npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
